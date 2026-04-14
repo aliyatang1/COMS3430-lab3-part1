@@ -58,7 +58,7 @@
         // 2nd LPF
         var filter2 = ctx.createBiquadFilter();
         filter2.type = "lowpass";
-        filter2.frequency.value = 14;
+        filter2.frequency.value = 30; //change to 30 for more bubbly effect
 
         var multi = ctx.createGain();
         multi.gain.value = 400;
@@ -79,6 +79,7 @@
 
         brownNoise.connect(filter2);
         filter2.connect(multi);
+        rhpf.frequency.value = 0;
         multi.connect(rhpf.frequency);
         move.connect(rhpf.frequency);
 
