@@ -14,47 +14,84 @@
 // 3. 0.03 is the reciprocal of Q or the bandwidth 
 // 4. 0.1 everything is multiplied by 0.1 so output/everything gained by 0.1
 
+(function () {
+    var playBtn = document.getElementById("playBtn");
+    if (!playBtn) {
+        return;
+    }
 
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    var started = false;
 
-// brown noise
-var bufferSize = 10 * audioCtx.sampleRate,
-noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate),
-output = noiseBuffer.getChannelData(0);
+    function createBrownNoiseSource(ctx) {
+        var bufferSize = 10 * ctx.sampleRate;
+        var noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        var output = noiseBuffer.getChannelData(0);
+        var lastOut = 0;
 
-var lastOut = 0;
-for (var i = 0; i < bufferSize; i++) {
-    var brown = Math.random() * 2 - 1;
-  
-    output[i] = (lastOut + (0.02 * brown)) / 1.02;
-    lastOut = output[i];
-    output[i] *= 3.5;
-}
+        for (var i = 0; i < bufferSize; i++) {
+            var brown = Math.random() * 2 - 1;
+            output[i] = (lastOut + 0.02 * brown) / 1.02;
+            lastOut = output[i];
+            output[i] *= 3.5;
+        }
 
-brownNoise = audioCtx.createBufferSource();
-brownNoise.buffer = noiseBuffer;
-brownNoise.loop = true;
+        var source = ctx.createBufferSource();
+        source.buffer = noiseBuffer;
+        source.loop = true;
+        return source;
+    }
 
-// 1st LPF
-var filter1 = audioCtx.createBiquadFilter();
-filter1.type = "lowpass";
-filter1.frequency.value = 400;
+    function startBrook() {
+        if (started) {
+            return;
+        }
+        started = true;
 
-brownNoise.connect(filter);
-filter1.connect(audioCtx.destination);
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var brownNoise = createBrownNoiseSource(ctx);
 
-// 2nd LPF
-var filter2 = audioCtx.createBiquadFilter();
-filter2.type = "lowpass";
-filter2.frequency.value = 14;
+        // 1st LPF
+        var filter1 = ctx.createBiquadFilter();
+        filter1.type = "lowpass";
+        filter1.frequency.value = 400;
 
-var multi = audioCtx.createGain();
-multi.gain.value = 400;
+        // 2nd LPF
+        var filter2 = ctx.createBiquadFilter();
+        filter2.type = "lowpass";
+        filter2.frequency.value = 14;
 
-var move = audioCtx.createConstantSource();
-move.offset.value = 500;
+        var multi = ctx.createGain();
+        multi.gain.value = 400;
 
-brownNoise.connect(filter2);
-filter2.connect(multi);
+        var move = ctx.createConstantSource();
+        move.offset.value = 500;
 
+        // RHPF(..., freq, rq, mul)
+        var rhpf = ctx.createBiquadFilter();
+        rhpf.type = "highpass";
+        rhpf.Q.value = 1 / 0.03;
 
+        var outGain = ctx.createGain();
+        outGain.gain.value = 0.1;
+
+        brownNoise.connect(filter1);
+        filter1.connect(rhpf);
+
+        brownNoise.connect(filter2);
+        filter2.connect(multi);
+        multi.connect(rhpf.frequency);
+        move.connect(rhpf.frequency);
+
+        rhpf.connect(outGain);
+        outGain.connect(ctx.destination);
+
+        move.start();
+        brownNoise.start();
+
+        if (ctx.state !== "running") {
+            ctx.resume();
+        }
+    }
+
+    playBtn.addEventListener("click", startBrook);
+})();
